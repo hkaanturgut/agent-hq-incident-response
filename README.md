@@ -38,12 +38,18 @@ This repo contains 5 deliberate bugs. They are the demo.
 - Microsoft Azure (Canada Central)
 - GitHub Agent HQ (Claude + Codex + Copilot)
 
+## How It Works
+
+All three platform agents read `AGENTS.md` — a single markdown file that defines
+roles, rules, output formats, and constraints for the entire repo. No plugins,
+no config files, no custom tooling. Just markdown.
+
 ## Fork This
 
 Everything you need to run this demo yourself:
-- `AGENTS.md` — repo-level agent rules
-- `.github/agents/` — agent persona definitions
+- `AGENTS.md` — repo-level agent rules (roles, constraints, output formats)
 - `.github/workflows/ci.yml` — CI pipeline
+- `.github/ISSUE_TEMPLATE/` — P0 incident and postmortem request templates
 
 ## Speaker
 
