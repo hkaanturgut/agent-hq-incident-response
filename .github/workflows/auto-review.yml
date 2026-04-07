@@ -1,13 +1,13 @@
 name: Auto-assign PR reviewers
 
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, ready_for_review]
 
 jobs:
   assign-reviewers:
     name: Request Claude & Codex reviews
-    if: github.actor == 'copilot-swe-agent[bot]'
+    if: github.event.pull_request.user.login == 'copilot-swe-agent[bot]'
     runs-on: ubuntu-latest
 
     steps:
