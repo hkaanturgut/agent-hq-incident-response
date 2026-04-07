@@ -5,6 +5,9 @@ on:
     - cron: '*/5 * * * *' # Every 5 minutes
   workflow_dispatch: # Manual trigger for demo
 
+permissions:
+  issues: write
+
 env:
   HEALTH_URL: https://app-proddemo-prod.azurewebsites.net/health
 
