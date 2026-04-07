@@ -213,7 +213,7 @@ jobs:
           fi
 
           # Wait for PR to have commits (not just WIP shell)
-          for i in $(seq 1 20); do
+          for i in $(seq 1 40); do
             ADDITIONS=$(gh pr view "$PR_NUM" \
               --repo "${{ github.repository }}" \
               --json additions --jq '.additions')
@@ -224,8 +224,8 @@ jobs:
               echo "PR #$PR_NUM is ready: $TITLE ($ADDITIONS additions)"
               break
             fi
-            echo "Attempt $i/20 — PR still in progress..."
-            sleep 15
+            echo "Attempt $i/40 — PR still in progress..."
+            sleep 30
           done
 
           # Mark ready for review
