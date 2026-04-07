@@ -18,12 +18,10 @@ jobs:
           PR_NUM="${{ github.event.pull_request.number }}"
           echo "Requesting reviews on PR #$PR_NUM from Claude and Codex..."
 
-          curl -s -X POST \
-            -H "Authorization: Bearer $COPILOT_OAUTH" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/pulls/$PR_NUM/requested_reviewers" \
-            -d '{"reviewers": ["anthropic-code-agent[bot]", "openai-code-agent[bot]"]}'
+          gh pr comment "$PR_NUM" \
+            --repo "${{ github.repository }}" \
+            --body "@claude[agent] @codex[agent] please review this PR to make sure all changes are correct and the bugs are properly fixed."
 
-          echo "✅ Review requested from Claude and Codex"
+          echo "✅ Tagged Claude and Codex for review"
         env:
-          COPILOT_OAUTH: ${{ secrets.COPILOT_OAUTH }}
+          GH_TOKEN: ${{ secrets.COPILOT_OAUTH }}
