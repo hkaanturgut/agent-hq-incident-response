@@ -7,6 +7,7 @@ on:
 
 permissions:
   issues: write
+  contents: write
 
 env:
   HEALTH_URL: https://app-proddemo-prod.azurewebsites.net/health
@@ -148,7 +149,7 @@ jobs:
           echo "repo_id=$REPO_ID" >> "$GITHUB_OUTPUT"
           echo "issue_id=$ISSUE_ID" >> "$GITHUB_OUTPUT"
         env:
-          GH_TOKEN: ${{ secrets.COPILOT_PAT }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Assign Copilot cloud agent (GraphQL)
         if: steps.node_id.outputs.issue_id != ''
@@ -179,7 +180,7 @@ jobs:
 
           echo "✅ Copilot cloud agent assigned via GraphQL"
         env:
-          GH_TOKEN: ${{ secrets.COPILOT_PAT }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Summary
         if: always()
