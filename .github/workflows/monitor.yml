@@ -148,7 +148,7 @@ jobs:
           gh agent-task create "$TASK_DESC" \
             --repo "${{ github.repository }}"
         env:
-          GH_TOKEN: ${{ secrets.COPILOT_PAT }}
+          GH_TOKEN: ${{ secrets.COPILOT_OAUTH }}
 
       - name: Summary
         if: always()
