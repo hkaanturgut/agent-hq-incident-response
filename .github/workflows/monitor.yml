@@ -131,24 +131,60 @@ jobs:
       - name: Assign Copilot coding agent
         if: steps.create_issue.outputs.number != ''
         run: |
-          TASK_DESC="Fix issue #${{ steps.create_issue.outputs.number }}: Health monitor anomaly — /health reports healthy while alerts are firing.
+          ISSUE_NUM="${{ steps.create_issue.outputs.number }}"
 
-          The /health endpoint returns status=healthy but alert_firing=true simultaneously.
-          This is contradictory — if alerts are firing, the service should NOT report as healthy.
+          # Get issue and repo node IDs
+          RESULT=$(curl -s -X POST \
+            -H "Authorization: Bearer $COPILOT_OAUTH" \
+            -H "Content-Type: application/json" \
+            https://api.github.com/graphql \
+            -d "$(jq -n --arg q "query {
+              repository(owner: \"${{ github.repository_owner }}\", name: \"${{ github.event.repository.name }}\") {
+                id
+                issue(number: $ISSUE_NUM) { id }
+              }
+            }" '{query: $q}')")
 
-          Investigate and fix all bugs found in:
-          - app/main.py — health endpoint logic
-          - app/alerts.py — alert thresholds
-          - infra/monitoring.tf — monitoring configuration
-          - tests/test_health.py — test coverage
-          - postmortem/TEMPLATE.md — incident documentation
+          REPO_ID=$(echo "$RESULT" | jq -r '.data.repository.id')
+          ISSUE_ID=$(echo "$RESULT" | jq -r '.data.repository.issue.id')
+          BOT_ID="BOT_kgDOC9w8XQ"
 
-          Closes #${{ steps.create_issue.outputs.number }}"
+          echo "Repo ID: $REPO_ID, Issue ID: $ISSUE_ID"
 
-          gh agent-task create "$TASK_DESC" \
-            --repo "${{ github.repository }}"
+          # Assign Copilot agent via GraphQL mutation with OAuth token
+          RESPONSE=$(curl -s -X POST \
+            -H "Authorization: Bearer $COPILOT_OAUTH" \
+            -H "Content-Type: application/json" \
+            -H "GraphQL-Features: issues_copilot_assignment_api_support" \
+            https://api.github.com/graphql \
+            -d "$(jq -n --arg q "mutation {
+              addAssigneesToAssignable(input: {
+                assignableId: \"$ISSUE_ID\"
+                assigneeIds: [\"$BOT_ID\"]
+                agentAssignment: {
+                  targetRepositoryId: \"$REPO_ID\"
+                }
+              }) {
+                assignable {
+                  ... on Issue {
+                    assignees(first: 5) {
+                      nodes { login }
+                    }
+                  }
+                }
+              }
+            }" '{query: $q}')")
+
+          echo "$RESPONSE" | jq .
+
+          if echo "$RESPONSE" | jq -e '.errors' > /dev/null 2>&1; then
+            echo "::error::GraphQL mutation returned errors"
+            exit 1
+          fi
+
+          echo "✅ Copilot coding agent assigned to issue #$ISSUE_NUM"
         env:
-          GH_TOKEN: ${{ secrets.COPILOT_OAUTH }}
+          COPILOT_OAUTH: ${{ secrets.COPILOT_OAUTH }}
 
       - name: Summary
         if: always()
