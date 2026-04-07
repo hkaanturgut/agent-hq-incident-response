@@ -121,26 +121,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Assign Claude to investigate and fix
+      - name: Assign Copilot coding agent
         if: steps.create_issue.outputs.number != ''
         run: |
-          gh issue comment "${{ steps.create_issue.outputs.number }}" \
-            --repo "${{ github.repository }}" \
-            --body "@claude
-
-          Read AGENTS.md first — it defines your role and the rules for this repo.
-
-          This is a P0 production incident. Investigate and fix it:
-
-          1. Read the entire codebase: app/main.py, app/alerts.py, app/health.py, app/config.py, infra/monitoring.tf, tests/test_health.py, postmortem/TEMPLATE.md
-          2. Identify ALL bugs causing /health to return \"healthy\" while alerts fire
-          3. Check threshold consistency between app code (app/alerts.py) and Terraform (infra/monitoring.tf)
-          4. Check test coverage gaps in tests/test_health.py
-          5. Check the postmortem template (postmortem/TEMPLATE.md)
-          6. Fix every bug you find
-          7. Open a PR on branch fix/${{ steps.create_issue.outputs.number }}-p0-health-endpoint with all fixes
-
-          Follow the PR description format in AGENTS.md. Reference this issue in the PR."
+          gh api repos/${{ github.repository }}/issues/${{ steps.create_issue.outputs.number }}/assignees \
+            -X POST \
+            --input - <<'EOF'
+          {"assignees":["copilot-swe-agent[bot]"]}
+          EOF
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
