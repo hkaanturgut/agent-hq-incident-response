@@ -234,15 +234,43 @@ jobs:
           # Tag Claude for review
           gh pr comment "$PR_NUM" \
             --repo "${{ github.repository }}" \
-            --body "@claude[agent] please review this PR. Check that all bug fixes are correct. Do NOT modify the PR title or description."
+            --body "$(cat <<'EOF'
+@claude[agent] Please review this PR as a senior engineer doing an urgent production code review.
+
+Check the following — be specific with file names and line numbers:
+- Are CPU/memory threshold values **identical** in \`app/alerts.py\` AND \`infra/monitoring.tf\`? (CPU must be 80, memory must be 85)
+- Is the health route logic correct — \`"degraded"\` when alert fires, \`"healthy"\` when not?
+- Does the health endpoint return HTTP 503 when status is degraded, and HTTP 200 when healthy?
+- Are there tests for BOTH the healthy state (200) AND the degraded state (503)?
+- Is \`alert_firing=True\` tested when CPU > 80 or memory > 85?
+- Any hardcoded credentials, secrets, or subscription IDs?
+- Does the PR description include a rollback plan?
+
+Do NOT modify the PR title, description, labels, or branch name.
+EOF
+)"
 
           # Wait before tagging the next agent to avoid race conditions
-          sleep 30
+          sleep 60
 
           # Tag Codex for review
           gh pr comment "$PR_NUM" \
             --repo "${{ github.repository }}" \
-            --body "@codex[agent] please review this PR. Check that all bug fixes are correct. Do NOT modify the PR title or description."
+            --body "$(cat <<'EOF'
+@codex[agent] Please review this PR as a senior engineer doing an urgent production code review.
+
+Check the following — be specific with file names and line numbers:
+- Are CPU/memory threshold values **identical** in \`app/alerts.py\` AND \`infra/monitoring.tf\`? (CPU must be 80, memory must be 85)
+- Is the health route logic correct — \`"degraded"\` when alert fires, \`"healthy"\` when not?
+- Does the health endpoint return HTTP 503 when status is degraded, and HTTP 200 when healthy?
+- Are there tests for BOTH the healthy state (200) AND the degraded state (503)?
+- Is \`alert_firing=True\` tested when CPU > 80 or memory > 85?
+- Any hardcoded credentials, secrets, or subscription IDs?
+- Does the PR description include a rollback plan?
+
+Do NOT modify the PR title, description, labels, or branch name.
+EOF
+)"
 
           echo "✅ Requested reviews from Claude and Codex on PR #$PR_NUM"
         env:
