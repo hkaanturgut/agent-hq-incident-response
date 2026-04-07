@@ -72,7 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Create P0 issue and assign Copilot agent
+      - name: Create P0 issue
         if: steps.health.outputs.anomaly == 'true' && steps.existing.outputs.count == '0'
         id: create_issue
         run: |
@@ -115,36 +115,39 @@ jobs:
           ISSUE_BODY="${ISSUE_BODY//PLACEHOLDER_REASON/${{ steps.health.outputs.reason }}}"
           ISSUE_BODY="${ISSUE_BODY//PLACEHOLDER_RAW/${{ steps.health.outputs.raw_body }}}"
 
-          # Create issue AND assign Copilot coding agent in a single API call
-          RESPONSE=$(gh api \
-            --method POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            repos/${{ github.repository }}/issues \
-            --input - <<EOF
-          {
-            "title": "🚨 P0: Health monitor anomaly — /health reports healthy while alerts are firing",
-            "body": $(echo "$ISSUE_BODY" | jq -Rs .),
-            "labels": ["bug", "P0"],
-            "assignees": ["copilot-swe-agent[bot]"],
-            "agent_assignment": {
-              "target_repo": "${{ github.repository }}",
-              "base_branch": "main",
-              "custom_instructions": "Read AGENTS.md first — it defines your role, rules, and output formats. This issue was auto-created by our health monitor. The raw monitoring data is in the issue body above. Investigate: the /health endpoint says 'healthy' while alerts are firing. Read the entire codebase — app/main.py, app/alerts.py, app/health.py, app/config.py, infra/monitoring.tf, tests/test_health.py, postmortem/TEMPLATE.md. Identify ALL bugs contributing to this incident. Check threshold consistency between app code and Terraform. Check test coverage. Fix every bug you find. Open a PR with full root cause analysis in the description following the format in AGENTS.md.",
-              "custom_agent": "",
-              "model": "claude-sonnet-4-20250514"
-            }
-          }
-          EOF
-          )
+          ISSUE_URL=$(gh issue create \
+            --repo "${{ github.repository }}" \
+            --title "🚨 P0: Health monitor anomaly — /health reports healthy while alerts are firing" \
+            --label "bug,P0" \
+            --body "$ISSUE_BODY")
 
-          ISSUE_NUMBER=$(echo "$RESPONSE" | jq -r '.number')
-          ISSUE_URL=$(echo "$RESPONSE" | jq -r '.html_url')
+          ISSUE_NUMBER=$(echo "$ISSUE_URL" | grep -oE '[0-9]+$')
           echo "number=$ISSUE_NUMBER" >> "$GITHUB_OUTPUT"
           echo "url=$ISSUE_URL" >> "$GITHUB_OUTPUT"
           echo "Created issue #$ISSUE_NUMBER: $ISSUE_URL"
         env:
-          GH_TOKEN: ${{ secrets.COPILOT_PAT }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Assign Copilot cloud agent (Claude model)
+        if: steps.create_issue.outputs.number != ''
+        run: |
+          curl -s -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $COPILOT_PAT" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${{ github.repository }}/issues/${{ steps.create_issue.outputs.number }}/assignees" \
+            -d '{
+              "assignees": ["copilot-swe-agent[bot]"],
+              "agent_assignment": {
+                "target_repo": "${{ github.repository }}",
+                "base_branch": "main",
+                "custom_instructions": "Read AGENTS.md first — it defines your role, rules, and output formats. This issue was auto-created by our health monitor. The raw monitoring data is in the issue body above. Investigate: the /health endpoint says healthy while alerts are firing. Read the entire codebase — app/main.py, app/alerts.py, app/health.py, app/config.py, infra/monitoring.tf, tests/test_health.py, postmortem/TEMPLATE.md. Identify ALL bugs contributing to this incident. Check threshold consistency between app code and Terraform. Check test coverage. Fix every bug you find. Open a PR with full root cause analysis in the description following the format in AGENTS.md.",
+                "custom_agent": "",
+                "model": "claude-sonnet-4-20250514"
+              }
+            }'
+        env:
+          COPILOT_PAT: ${{ secrets.COPILOT_PAT }}
 
       - name: Summary
         if: always()
