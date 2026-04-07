@@ -128,17 +128,58 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Assign Copilot cloud agent
+      - name: Get issue node ID
         if: steps.create_issue.outputs.number != ''
+        id: node_id
         run: |
-          curl -s -X POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer $COPILOT_PAT" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/${{ github.repository }}/issues/${{ steps.create_issue.outputs.number }}/assignees" \
-            -d '{"assignees": ["copilot-swe-agent[bot]"]}'
+          OWNER="${{ github.repository_owner }}"
+          REPO_NAME="${{ github.event.repository.name }}"
+          ISSUE_NUM="${{ steps.create_issue.outputs.number }}"
+
+          RESULT=$(gh api graphql -f query="query {
+            repository(owner: \"$OWNER\", name: \"$REPO_NAME\") {
+              id
+              issue(number: $ISSUE_NUM) { id }
+            }
+          }")
+
+          REPO_ID=$(echo "$RESULT" | jq -r '.data.repository.id')
+          ISSUE_ID=$(echo "$RESULT" | jq -r '.data.repository.issue.id')
+          echo "repo_id=$REPO_ID" >> "$GITHUB_OUTPUT"
+          echo "issue_id=$ISSUE_ID" >> "$GITHUB_OUTPUT"
         env:
-          COPILOT_PAT: ${{ secrets.COPILOT_PAT }}
+          GH_TOKEN: ${{ secrets.COPILOT_PAT }}
+
+      - name: Assign Copilot cloud agent (GraphQL)
+        if: steps.node_id.outputs.issue_id != ''
+        run: |
+          ISSUE_ID="${{ steps.node_id.outputs.issue_id }}"
+          REPO_ID="${{ steps.node_id.outputs.repo_id }}"
+          BOT_ID="BOT_kgDOC9w8XQ"
+
+          gh api graphql \
+            -H "GraphQL-Features: issues_copilot_assignment_api_support" \
+            -f query="mutation {
+              addAssigneesToAssignable(input: {
+                assignableId: \"$ISSUE_ID\"
+                assigneeIds: [\"$BOT_ID\"]
+                agentAssignment: {
+                  targetRepositoryId: \"$REPO_ID\"
+                }
+              }) {
+                assignable {
+                  ... on Issue {
+                    assignees(first: 5) {
+                      nodes { login }
+                    }
+                  }
+                }
+              }
+            }"
+
+          echo "✅ Copilot cloud agent assigned via GraphQL"
+        env:
+          GH_TOKEN: ${{ secrets.COPILOT_PAT }}
 
       - name: Summary
         if: always()
