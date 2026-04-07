@@ -74,8 +74,9 @@ jobs:
 
       - name: Create P0 incident issue
         if: steps.health.outputs.anomaly == 'true' && steps.existing.outputs.count == '0'
+        id: create_issue
         run: |
-          gh issue create \
+          ISSUE_URL=$(gh issue create \
             --repo "${{ github.repository }}" \
             --title "🚨 P0 Incident: /health returns healthy while alerts are firing" \
             --label "bug,P0" \
@@ -112,7 +113,34 @@ jobs:
 
           ## Ask
 
-          Investigate the full codebase, identify every bug, fix them all, and open a PR."
+          Investigate the full codebase, identify every bug, fix them all, and open a PR.")
+
+          ISSUE_NUMBER=$(echo "$ISSUE_URL" | grep -oE '[0-9]+$')
+          echo "number=$ISSUE_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "url=$ISSUE_URL" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Assign Claude to investigate and fix
+        if: steps.create_issue.outputs.number != ''
+        run: |
+          gh issue comment "${{ steps.create_issue.outputs.number }}" \
+            --repo "${{ github.repository }}" \
+            --body "@claude
+
+          Read AGENTS.md first — it defines your role and the rules for this repo.
+
+          This is a P0 production incident. Investigate and fix it:
+
+          1. Read the entire codebase: app/main.py, app/alerts.py, app/health.py, app/config.py, infra/monitoring.tf, tests/test_health.py, postmortem/TEMPLATE.md
+          2. Identify ALL bugs causing /health to return \"healthy\" while alerts fire
+          3. Check threshold consistency between app code (app/alerts.py) and Terraform (infra/monitoring.tf)
+          4. Check test coverage gaps in tests/test_health.py
+          5. Check the postmortem template (postmortem/TEMPLATE.md)
+          6. Fix every bug you find
+          7. Open a PR on branch fix/${{ steps.create_issue.outputs.number }}-p0-health-endpoint with all fixes
+
+          Follow the PR description format in AGENTS.md. Reference this issue in the PR."
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
