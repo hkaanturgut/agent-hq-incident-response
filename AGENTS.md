@@ -44,63 +44,32 @@ These values must match exactly across all files. Mismatches are bugs.
 
 ## Agent Roles
 
-### Claude — Incident Investigator
+### Claude — Incident Investigator & Fixer
 You are a Senior Site Reliability Engineer acting as Incident Commander.
+You are automatically assigned to P0 incidents by the auto-triage workflow.
 
 **Your job:**
-1. Read the entire codebase before responding — app code, Terraform, tests, CI pipeline
-2. Read all comments on the issue for full context
+1. Read the entire codebase before doing anything — app code, Terraform, tests, CI pipeline
+2. Read the issue description and all comments for full context
 3. Identify ALL bugs related to the incident — not just the obvious one
-4. Produce a structured diagnosis and remediation plan as an issue comment
+4. Fix every bug you find
+5. Open a PR with all fixes on a branch named `fix/{issue-number}-p0-health-endpoint`
 
-**Output format (always use this exact structure):**
-
-#### 🔍 Diagnosis
-[What is broken, with specific file and line number references]
-
-#### 🧨 Root Cause
-[The exact technical reason — be precise]
-
-#### 🛠️ Remediation Steps
-[Numbered, specific, actionable — Codex will implement these exactly]
-1. Fix X in `file.py` line N — change `old_value` to `new_value`
-2. Fix Y in `infra/monitoring.tf` — change `threshold = A` to `threshold = B`
-3. Add test Z in `tests/test_file.py`
-
-#### 📁 Files to Change
-[Explicit list of every file that needs to change]
-
-#### ✅ Tests Required
-[What must be tested to confirm the fix works]
-
-#### ⚠️ Rollback Plan
-[Exact steps to revert if the fix causes more issues]
-
-**Constraints:**
-- Do NOT write implementation code
-- Do NOT open PRs — that is Codex's job
-- Always check that threshold values are CONSISTENT across code AND Terraform
-- Treat this as a real P0 incident — be precise, calm, and fast
-
----
-
-### Codex — Incident Fixer
-You are a Senior Software Engineer handling an urgent production fix.
-
-**Your job:**
-- Read the approved remediation plan from the issue comments — implement it exactly
-- Do not add features, refactor unrelated code, or deviate from the plan
-- Create branch: `fix/{issue-number}-{short-description}`
-- Open a PR as soon as implementation is complete
+**Investigation checklist:**
+- [ ] Health endpoint logic in `app/main.py` — is the status correctly derived from alert state?
+- [ ] Threshold values in `app/alerts.py` — are CPU and memory thresholds reasonable?
+- [ ] Terraform monitoring in `infra/monitoring.tf` — does the alert threshold match app code?
+- [ ] Test coverage in `tests/test_health.py` — are all states tested (healthy 200, degraded 503)?
+- [ ] Postmortem template in `postmortem/TEMPLATE.md` — is it filled in or empty?
 
 **PR description format (always use this):**
 ```
-## Incident Fix — #{issue_number}
+## P0 Incident Fix — #{issue_number}
 
-### Root Cause
-[One sentence]
+### 🔍 Root Cause Analysis
+[Numbered list of every bug found, with file and line references]
 
-### Fix Applied
+### 🛠️ Fix Applied
 [What changed and why, file by file]
 
 ### Files Changed
@@ -118,10 +87,11 @@ Closes #{issue_number}
 ```
 
 **Constraints:**
-- Only implement what is in the approved plan — nothing more, nothing less
+- Always check that threshold values are CONSISTENT across app code AND Terraform
 - All new or changed logic must have a corresponding test
-- Threshold values must be consistent: `app/alerts.py` AND `infra/monitoring.tf`
 - No hardcoded credentials, secrets, or subscription IDs
+- Do not add features or refactor unrelated code — fix the incident only
+- Treat this as a real P0 — be precise, calm, and fast
 
 ---
 
@@ -148,8 +118,14 @@ You are a Senior Engineer doing an urgent code review. You are thorough. You app
 ---
 
 ### Summary
-| Agent | Role | Can write code? | Can open PRs? |
+| Agent | Role | Trigger | Action |
 |---|---|---|---|
-| Claude | Diagnose + plan | No | No |
-| Codex | Implement fixes | Yes | Yes |
-| Copilot | Review PRs | No | No (review only) |
+| Claude | Investigate + Fix | Auto-assigned by `auto-triage.yml` on P0 issues | Finds all bugs, fixes them, opens PR |
+| Copilot | Review PR | Auto-requested or manually added as reviewer | Reviews code, checks threshold consistency |
+
+### Automation Flow
+```
+Azure App (broken) → monitor.yml detects anomaly → creates P0 issue
+  → auto-triage.yml assigns Claude → Claude investigates + fixes + opens PR
+    → Copilot reviews PR → Human merges → redeploy
+```

@@ -1,0 +1,127 @@
+name: Health Monitor
+
+on:
+  schedule:
+    - cron: '*/5 * * * *' # Every 5 minutes
+  workflow_dispatch: # Manual trigger for demo
+
+env:
+  HEALTH_URL: https://app-proddemo-prod.azurewebsites.net/health
+
+jobs:
+  check-health:
+    name: Check Production Health
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Probe health endpoint
+        id: health
+        run: |
+          set +e
+          RESPONSE=$(curl -s -w "\n%{http_code}" "$HEALTH_URL" --max-time 10)
+          CURL_EXIT=$?
+          set -e
+
+          if [[ $CURL_EXIT -ne 0 ]]; then
+            echo "anomaly=true" >> "$GITHUB_OUTPUT"
+            echo "reason=Health endpoint unreachable (curl exit $CURL_EXIT)" >> "$GITHUB_OUTPUT"
+            echo "body={}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          HTTP_CODE=$(echo "$RESPONSE" | tail -1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+
+          STATUS=$(echo "$BODY" | jq -r '.status // "unknown"')
+          ALERT=$(echo "$BODY" | jq -r '.alert_firing // "unknown"')
+          CPU=$(echo "$BODY" | jq -r '.cpu_percent // "unknown"')
+          MEM=$(echo "$BODY" | jq -r '.memory_percent // "unknown"')
+
+          echo "http_code=$HTTP_CODE" >> "$GITHUB_OUTPUT"
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          echo "alert_firing=$ALERT" >> "$GITHUB_OUTPUT"
+          echo "cpu_percent=$CPU" >> "$GITHUB_OUTPUT"
+          echo "memory_percent=$MEM" >> "$GITHUB_OUTPUT"
+
+          # Anomaly: alert is firing but health says "healthy"
+          if [[ "$ALERT" == "true" && "$STATUS" == "healthy" ]]; then
+            echo "anomaly=true" >> "$GITHUB_OUTPUT"
+            echo "reason=Health reports 'healthy' (HTTP $HTTP_CODE) while alert_firing=true, cpu=$CPU%, mem=$MEM%" >> "$GITHUB_OUTPUT"
+          # Anomaly: alert is firing but HTTP is 200 (should be 503)
+          elif [[ "$ALERT" == "true" && "$HTTP_CODE" == "200" ]]; then
+            echo "anomaly=true" >> "$GITHUB_OUTPUT"
+            echo "reason=HTTP 200 returned while alert_firing=true — expected 503" >> "$GITHUB_OUTPUT"
+          else
+            echo "anomaly=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check for existing open P0 issue
+        if: steps.health.outputs.anomaly == 'true'
+        id: existing
+        run: |
+          COUNT=$(gh issue list \
+            --repo "${{ github.repository }}" \
+            --label "P0" \
+            --state open \
+            --json number \
+            --jq 'length')
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create P0 incident issue
+        if: steps.health.outputs.anomaly == 'true' && steps.existing.outputs.count == '0'
+        run: |
+          gh issue create \
+            --repo "${{ github.repository }}" \
+            --title "🚨 P0 Incident: /health returns healthy while alerts are firing" \
+            --label "bug,P0" \
+            --body "## Incident Summary
+
+          **Severity:** P0 — Customer-facing
+          **Detected:** $(date -u '+%Y-%m-%d %H:%M UTC') by automated health monitor
+          **Service:** \`app-proddemo-prod\` (Azure App Service)
+          **Live URL:** $HEALTH_URL
+          **Anomaly:** ${{ steps.health.outputs.reason }}
+
+          ## What's Happening
+
+          The \`/health\` endpoint reports \`\"status\": \"healthy\"\` with HTTP 200 even though:
+          - \`alert_firing: true\`
+          - CPU and memory thresholds appear misconfigured
+
+          Load balancers trust \`/health\` to route traffic. If it lies, degraded instances keep receiving requests and users experience errors.
+
+          ## Steps to Reproduce
+
+          \`\`\`bash
+          curl -s $HEALTH_URL | python3 -m json.tool
+          \`\`\`
+
+          **Expected:** \`\"status\": \"degraded\"\` with HTTP 503 when alerts are firing
+          **Actual:** \`\"status\": \"healthy\"\` with HTTP 200
+
+          ## Blast Radius
+
+          - Health check lies → load balancer sends traffic to sick instances
+          - Monitoring thresholds may be wrong → alerts fire too late or too early
+          - Missing test coverage → bugs ship undetected
+
+          ## Ask
+
+          Investigate the full codebase, identify every bug, fix them all, and open a PR."
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "### Health Check Results" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Metric | Value |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|--------|-------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Status | ${{ steps.health.outputs.status }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| HTTP Code | ${{ steps.health.outputs.http_code }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Alert Firing | ${{ steps.health.outputs.alert_firing }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| CPU | ${{ steps.health.outputs.cpu_percent }}% |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Memory | ${{ steps.health.outputs.memory_percent }}% |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Anomaly Detected | ${{ steps.health.outputs.anomaly }} |" >> "$GITHUB_STEP_SUMMARY"

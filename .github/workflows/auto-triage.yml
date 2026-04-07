@@ -1,0 +1,56 @@
+name: Auto-Triage P0
+
+on:
+  issues:
+    types: [opened, labeled]
+
+jobs:
+  assign-claude:
+    name: Assign Claude to P0 Incident
+    if: contains(github.event.issue.labels.*.name, 'P0')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check if already triaged
+        id: check
+        run: |
+          # Look for an existing Claude assignment comment to avoid duplicates
+          COMMENTS=$(gh issue view "${{ github.event.issue.number }}" \
+            --repo "${{ github.repository }}" \
+            --json comments \
+            --jq '[.comments[].body | select(contains("@claude"))] | length')
+          echo "already_assigned=$([[ $COMMENTS -gt 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Assign Claude to investigate and fix
+        if: steps.check.outputs.already_assigned == 'false'
+        run: |
+          gh issue comment "${{ github.event.issue.number }}" \
+            --repo "${{ github.repository }}" \
+            --body "@claude
+
+          Read AGENTS.md first — it defines your role and the rules for this repo.
+
+          This is a P0 production incident. Investigate and fix it:
+
+          1. Read the entire codebase: app/main.py, app/alerts.py, app/health.py, app/config.py, infra/monitoring.tf, tests/test_health.py, postmortem/TEMPLATE.md, and .github/workflows/ci.yml
+          2. Identify ALL bugs causing /health to return \"healthy\" while alerts are firing
+          3. Check threshold consistency between app code (app/alerts.py) and Terraform (infra/monitoring.tf)
+          4. Check test coverage gaps in tests/test_health.py
+          5. Check the postmortem template (postmortem/TEMPLATE.md)
+          6. Fix every bug you find
+          7. Open a PR on branch fix/${{ github.event.issue.number }}-p0-health-endpoint with all fixes
+
+          Follow the PR description format in AGENTS.md. Reference this issue in the PR."
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Add triage label
+        if: steps.check.outputs.already_assigned == 'false'
+        run: |
+          gh issue edit "${{ github.event.issue.number }}" \
+            --repo "${{ github.repository }}" \
+            --add-label "triaged"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
