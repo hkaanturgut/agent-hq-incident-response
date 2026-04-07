@@ -1,0 +1,2 @@
+# Auto-request reviews from Claude and Codex on all PRs
+* @anthropic-code-agent[bot] @openai-code-agent[bot]
