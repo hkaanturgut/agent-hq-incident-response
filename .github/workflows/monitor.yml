@@ -236,6 +236,9 @@ jobs:
             --repo "${{ github.repository }}" \
             --body "@claude[agent] please review this PR to make sure all changes are correct and the bugs are properly fixed."
 
+          # Wait before tagging the next agent to avoid race conditions
+          sleep 30
+
           # Tag Codex for review
           gh pr comment "$PR_NUM" \
             --repo "${{ github.repository }}" \
