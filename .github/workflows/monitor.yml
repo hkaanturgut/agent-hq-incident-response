@@ -186,6 +186,65 @@ jobs:
         env:
           COPILOT_OAUTH: ${{ secrets.COPILOT_OAUTH }}
 
+      - name: Wait for agent PR and request reviews
+        if: steps.create_issue.outputs.number != ''
+        run: |
+          ISSUE_NUM="${{ steps.create_issue.outputs.number }}"
+          echo "Waiting for Copilot to create a PR for issue #$ISSUE_NUM..."
+
+          PR_NUM=""
+          for i in $(seq 1 30); do
+            sleep 30
+            PR_NUM=$(gh pr list \
+              --repo "${{ github.repository }}" \
+              --author "app/copilot-swe-agent" \
+              --json number,title \
+              --jq '.[0].number // empty')
+            if [[ -n "$PR_NUM" ]]; then
+              echo "Found PR #$PR_NUM"
+              break
+            fi
+            echo "Attempt $i/30 — no PR yet..."
+          done
+
+          if [[ -z "$PR_NUM" ]]; then
+            echo "::warning::Agent did not create a PR within 15 minutes"
+            exit 0
+          fi
+
+          # Wait for PR to have commits (not just WIP shell)
+          for i in $(seq 1 20); do
+            ADDITIONS=$(gh pr view "$PR_NUM" \
+              --repo "${{ github.repository }}" \
+              --json additions --jq '.additions')
+            TITLE=$(gh pr view "$PR_NUM" \
+              --repo "${{ github.repository }}" \
+              --json title --jq '.title')
+            if [[ "$ADDITIONS" -gt 0 && ! "$TITLE" =~ ^\[WIP\] ]]; then
+              echo "PR #$PR_NUM is ready: $TITLE ($ADDITIONS additions)"
+              break
+            fi
+            echo "Attempt $i/20 — PR still in progress..."
+            sleep 15
+          done
+
+          # Mark ready for review
+          gh pr ready "$PR_NUM" --repo "${{ github.repository }}" 2>/dev/null || true
+
+          # Tag Claude for review
+          gh pr comment "$PR_NUM" \
+            --repo "${{ github.repository }}" \
+            --body "@claude[agent] please review this PR to make sure all changes are correct and the bugs are properly fixed."
+
+          # Tag Codex for review
+          gh pr comment "$PR_NUM" \
+            --repo "${{ github.repository }}" \
+            --body "@codex[agent] please review this PR to make sure all changes are correct and the bugs are properly fixed."
+
+          echo "✅ Requested reviews from Claude and Codex on PR #$PR_NUM"
+        env:
+          GH_TOKEN: ${{ secrets.COPILOT_OAUTH }}
+
       - name: Summary
         if: always()
         run: |
