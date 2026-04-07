@@ -28,7 +28,6 @@ jobs:
           if [[ $CURL_EXIT -ne 0 ]]; then
             echo "anomaly=true" >> "$GITHUB_OUTPUT"
             echo "reason=Health endpoint unreachable (curl exit $CURL_EXIT)" >> "$GITHUB_OUTPUT"
-            echo "body={}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -45,6 +44,7 @@ jobs:
           echo "alert_firing=$ALERT" >> "$GITHUB_OUTPUT"
           echo "cpu_percent=$CPU" >> "$GITHUB_OUTPUT"
           echo "memory_percent=$MEM" >> "$GITHUB_OUTPUT"
+          echo "raw_body=$BODY" >> "$GITHUB_OUTPUT"
 
           # Anomaly: alert is firing but health says "healthy"
           if [[ "$ALERT" == "true" && "$STATUS" == "healthy" ]]; then
@@ -72,65 +72,79 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Create P0 incident issue
+      - name: Create P0 issue and assign Copilot agent
         if: steps.health.outputs.anomaly == 'true' && steps.existing.outputs.count == '0'
         id: create_issue
         run: |
-          ISSUE_URL=$(gh issue create \
-            --repo "${{ github.repository }}" \
-            --title "🚨 P0 Incident: /health returns healthy while alerts are firing" \
-            --label "bug,P0" \
-            --body "## Incident Summary
+          TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
 
-          **Severity:** P0 — Customer-facing
-          **Detected:** $(date -u '+%Y-%m-%d %H:%M UTC') by automated health monitor
-          **Service:** \`app-proddemo-prod\` (Azure App Service)
-          **Live URL:** $HEALTH_URL
-          **Anomaly:** ${{ steps.health.outputs.reason }}
+          ISSUE_BODY=$(cat <<'BODY_END'
+          ## Automated Health Monitor Alert
 
-          ## What's Happening
+          | Metric | Value |
+          |--------|-------|
+          | **Timestamp** | PLACEHOLDER_TIMESTAMP |
+          | **Service** | `app-proddemo-prod` (Azure App Service) |
+          | **Endpoint** | PLACEHOLDER_URL |
+          | **HTTP Status** | PLACEHOLDER_HTTP |
+          | **Reported Status** | `PLACEHOLDER_STATUS` |
+          | **Alert Firing** | `PLACEHOLDER_ALERT` |
+          | **CPU** | PLACEHOLDER_CPU% |
+          | **Memory** | PLACEHOLDER_MEM% |
 
-          The \`/health\` endpoint reports \`\"status\": \"healthy\"\` with HTTP 200 even though:
-          - \`alert_firing: true\`
-          - CPU and memory thresholds appear misconfigured
+          ### Anomaly Detected
 
-          Load balancers trust \`/health\` to route traffic. If it lies, degraded instances keep receiving requests and users experience errors.
+          PLACEHOLDER_REASON
 
-          ## Steps to Reproduce
+          ### Raw Response
 
-          \`\`\`bash
-          curl -s $HEALTH_URL | python3 -m json.tool
-          \`\`\`
+          ```json
+          PLACEHOLDER_RAW
+          ```
+          BODY_END
+          )
 
-          **Expected:** \`\"status\": \"degraded\"\` with HTTP 503 when alerts are firing
-          **Actual:** \`\"status\": \"healthy\"\` with HTTP 200
+          # Replace placeholders with actual values
+          ISSUE_BODY="${ISSUE_BODY//PLACEHOLDER_TIMESTAMP/$TIMESTAMP}"
+          ISSUE_BODY="${ISSUE_BODY//PLACEHOLDER_URL/$HEALTH_URL}"
+          ISSUE_BODY="${ISSUE_BODY//PLACEHOLDER_HTTP/${{ steps.health.outputs.http_code }}}"
+          ISSUE_BODY="${ISSUE_BODY//PLACEHOLDER_STATUS/${{ steps.health.outputs.status }}}"
+          ISSUE_BODY="${ISSUE_BODY//PLACEHOLDER_ALERT/${{ steps.health.outputs.alert_firing }}}"
+          ISSUE_BODY="${ISSUE_BODY//PLACEHOLDER_CPU/${{ steps.health.outputs.cpu_percent }}}"
+          ISSUE_BODY="${ISSUE_BODY//PLACEHOLDER_MEM/${{ steps.health.outputs.memory_percent }}}"
+          ISSUE_BODY="${ISSUE_BODY//PLACEHOLDER_REASON/${{ steps.health.outputs.reason }}}"
+          ISSUE_BODY="${ISSUE_BODY//PLACEHOLDER_RAW/${{ steps.health.outputs.raw_body }}}"
 
-          ## Blast Radius
+          # Create issue AND assign Copilot coding agent in a single API call
+          RESPONSE=$(gh api \
+            --method POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            repos/${{ github.repository }}/issues \
+            --input - <<EOF
+          {
+            "title": "🚨 P0: Health monitor anomaly — /health reports healthy while alerts are firing",
+            "body": $(echo "$ISSUE_BODY" | jq -Rs .),
+            "labels": ["bug", "P0"],
+            "assignees": ["copilot-swe-agent[bot]"],
+            "agent_assignment": {
+              "target_repo": "${{ github.repository }}",
+              "base_branch": "main",
+              "custom_instructions": "Read AGENTS.md first — it defines your role, rules, and output formats. This issue was auto-created by our health monitor. The raw monitoring data is in the issue body above. Investigate: the /health endpoint says 'healthy' while alerts are firing. Read the entire codebase — app/main.py, app/alerts.py, app/health.py, app/config.py, infra/monitoring.tf, tests/test_health.py, postmortem/TEMPLATE.md. Identify ALL bugs contributing to this incident. Check threshold consistency between app code and Terraform. Check test coverage. Fix every bug you find. Open a PR with full root cause analysis in the description following the format in AGENTS.md.",
+              "custom_agent": "",
+              "model": "claude-sonnet-4-20250514"
+            }
+          }
+          EOF
+          )
 
-          - Health check lies → load balancer sends traffic to sick instances
-          - Monitoring thresholds may be wrong → alerts fire too late or too early
-          - Missing test coverage → bugs ship undetected
-
-          ## Ask
-
-          Investigate the full codebase, identify every bug, fix them all, and open a PR.")
-
-          ISSUE_NUMBER=$(echo "$ISSUE_URL" | grep -oE '[0-9]+$')
+          ISSUE_NUMBER=$(echo "$RESPONSE" | jq -r '.number')
+          ISSUE_URL=$(echo "$RESPONSE" | jq -r '.html_url')
           echo "number=$ISSUE_NUMBER" >> "$GITHUB_OUTPUT"
           echo "url=$ISSUE_URL" >> "$GITHUB_OUTPUT"
+          echo "Created issue #$ISSUE_NUMBER: $ISSUE_URL"
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Assign Copilot coding agent
-        if: steps.create_issue.outputs.number != ''
-        run: |
-          gh api repos/${{ github.repository }}/issues/${{ steps.create_issue.outputs.number }}/assignees \
-            -X POST \
-            --input - <<'EOF'
-          {"assignees":["copilot-swe-agent[bot]"]}
-          EOF
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.COPILOT_PAT }}
 
       - name: Summary
         if: always()
@@ -144,3 +158,6 @@ jobs:
           echo "| CPU | ${{ steps.health.outputs.cpu_percent }}% |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Memory | ${{ steps.health.outputs.memory_percent }}% |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Anomaly Detected | ${{ steps.health.outputs.anomaly }} |" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "${{ steps.create_issue.outputs.url }}" ]]; then
+            echo "| Issue Created | [#${{ steps.create_issue.outputs.number }}](${{ steps.create_issue.outputs.url }}) |" >> "$GITHUB_STEP_SUMMARY"
+          fi

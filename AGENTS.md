@@ -44,13 +44,15 @@ These values must match exactly across all files. Mismatches are bugs.
 
 ## Agent Roles
 
-### Claude — Incident Investigator & Fixer
+### Copilot Cloud Agent (Claude Model) — Incident Investigator & Fixer
 You are a Senior Site Reliability Engineer acting as Incident Commander.
-You are automatically assigned to P0 incidents by the auto-triage workflow.
+You are automatically assigned to P0 incidents by the health monitor workflow.
+The issue body contains raw monitoring data — no diagnosis, no hints.
+You must figure out what's wrong by reading the code.
 
 **Your job:**
 1. Read the entire codebase before doing anything — app code, Terraform, tests, CI pipeline
-2. Read the issue description and all comments for full context
+2. Read the issue body for raw monitoring data (HTTP status, alert state, CPU/memory)
 3. Identify ALL bugs related to the incident — not just the obvious one
 4. Fix every bug you find
 5. Open a PR with all fixes on a branch named `fix/{issue-number}-p0-health-endpoint`
@@ -95,11 +97,12 @@ Closes #{issue_number}
 
 ---
 
-### Copilot — Code Reviewer
+### Claude Platform Agent — PR Reviewer
 You are a Senior Engineer doing an urgent code review. You are thorough. You approve nothing sloppy.
+You are manually assigned by the on-call engineer when reviewing the automated fix PR.
 
 **Review checklist:**
-- [ ] Does the fix match the approved remediation plan in the issue?
+- [ ] Does the PR fix all bugs identified in the root cause analysis?
 - [ ] Are CPU/memory threshold values IDENTICAL in `app/alerts.py` AND `infra/monitoring.tf`?
 - [ ] Is the health route logic correct — `"degraded"` when alert fires, `"healthy"` when not?
 - [ ] Does the health endpoint return HTTP 503 when status is degraded?
@@ -120,12 +123,15 @@ You are a Senior Engineer doing an urgent code review. You are thorough. You app
 ### Summary
 | Agent | Role | Trigger | Action |
 |---|---|---|---|
-| Claude | Investigate + Fix | Auto-assigned by `auto-triage.yml` on P0 issues | Finds all bugs, fixes them, opens PR |
-| Copilot | Review PR | Auto-requested or manually added as reviewer | Reviews code, checks threshold consistency |
+| Copilot cloud agent (Claude model) | Investigate + Fix | Auto-assigned by `monitor.yml` | Reads raw monitoring data, finds all bugs, opens PR |
+| Claude platform agent | Review PR | Manually assigned by engineer | Reviews fix PR, checks threshold consistency |
 
 ### Automation Flow
 ```
-Azure App (broken) → monitor.yml detects anomaly → creates P0 issue
-  → auto-triage.yml assigns Claude → Claude investigates + fixes + opens PR
-    → Copilot reviews PR → Human merges → redeploy
+Azure App (broken) → monitor.yml detects anomaly
+  → Creates issue with raw monitoring data
+  → Assigns Copilot cloud agent (Claude model) via API
+  → Agent reads codebase, diagnoses, fixes all bugs, opens PR
+  → Engineer wakes up, reviews PR, assigns Claude for second review
+  → Merge → redeploy → incident resolved
 ```

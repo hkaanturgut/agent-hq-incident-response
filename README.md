@@ -3,20 +3,22 @@
 > It's 3am. Prod is down. The agents are already on it.
 
 This repo is a live demo for **GitHub Copilot Dev Days Toronto 2026**, showcasing
-**GitHub Agent HQ** with Claude, Codex, and Copilot working together as an
-autonomous incident response team.
+automated incident response with GitHub Copilot cloud agent.
 
 ## The Demo
 
-A FastAPI app deployed on Azure has 5 production bugs causing a P0 incident.
-Instead of waking up the engineering team at 3am, we assign the incident to a
-fleet of AI agents via GitHub Agent HQ:
+A FastAPI app deployed on Azure has production bugs introduced by a bad deploy.
+Instead of waking up the engineering team at 3am, our automated health monitor
+detects the anomaly, creates a P0 issue with raw monitoring data, and assigns
+Copilot cloud agent (Claude model) to investigate and fix — autonomously.
 
-| Agent | Role |
-|---|---|
-| **Claude** | On-call investigator — diagnoses root cause, produces remediation plan |
-| **Codex** | On-call engineer — implements the approved fix, opens the PR |
-| **Copilot** | Grumpy senior reviewer — reviews the PR, catches what others missed |
+| Step | Who | What |
+|------|-----|------|
+| 1 | **Health Monitor** | Probes `/health` every 5 min, detects anomaly, creates P0 issue with raw data |
+| 2 | **Copilot cloud agent** | Auto-assigned, reads codebase, diagnoses root cause, fixes all bugs, opens PR |
+| 3 | **You** (wake up) | Review PR, assign Claude platform agent for parallel code review |
+| 4 | **Claude** | Reviews the fix PR — checks threshold consistency, test coverage, rollback plan |
+| 5 | **You** | Merge → redeploy → incident resolved before first coffee |
 
 ## The Bugs (Intentional)
 
@@ -36,19 +38,23 @@ This repo contains 5 deliberate bugs. They are the demo.
 - Terraform (Azure provider)
 - GitHub Actions CI
 - Microsoft Azure (Canada Central)
-- GitHub Agent HQ (Claude + Codex + Copilot)
+- GitHub Copilot cloud agent + Claude platform agent
 
 ## How It Works
 
-All three platform agents read `AGENTS.md` — a single markdown file that defines
-roles, rules, output formats, and constraints for the entire repo. No plugins,
-no config files, no custom tooling. Just markdown.
+The health monitor workflow (`monitor.yml`) runs every 5 minutes. When it detects
+an anomaly — like the `/health` endpoint reporting "healthy" while alerts are firing —
+it creates a P0 issue with raw monitoring data and assigns Copilot cloud agent
+(Claude model) via the GitHub REST API. The agent investigates autonomously: reads
+the entire codebase, identifies all bugs, and opens a PR with fixes. All agent
+behavior is defined in `AGENTS.md`.
 
 ## Fork This
 
 Everything you need to run this demo yourself:
-- `AGENTS.md` — repo-level agent rules (roles, constraints, output formats)
-- `.github/workflows/ci.yml` — CI pipeline
+- `AGENTS.md` — agent roles, rules, investigation checklists, output formats
+- `.github/workflows/monitor.yml` — automated health monitor + agent assignment
+- `.github/workflows/ci.yml` — CI pipeline (lint + test + terraform validate)
 - `.github/ISSUE_TEMPLATE/` — P0 incident and postmortem request templates
 
 ## Speaker
