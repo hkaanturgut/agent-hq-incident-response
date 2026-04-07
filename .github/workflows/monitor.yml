@@ -234,7 +234,7 @@ jobs:
           # Tag Claude for review
           gh pr comment "$PR_NUM" \
             --repo "${{ github.repository }}" \
-            --body "@claude[agent] please review this PR to make sure all changes are correct and the bugs are properly fixed."
+            --body "@claude[agent] please review this PR. Check that all bug fixes are correct. Do NOT modify the PR title or description."
 
           # Wait before tagging the next agent to avoid race conditions
           sleep 30
@@ -242,7 +242,7 @@ jobs:
           # Tag Codex for review
           gh pr comment "$PR_NUM" \
             --repo "${{ github.repository }}" \
-            --body "@codex[agent] please review this PR to make sure all changes are correct and the bugs are properly fixed."
+            --body "@codex[agent] please review this PR. Check that all bug fixes are correct. Do NOT modify the PR title or description."
 
           echo "✅ Requested reviews from Claude and Codex on PR #$PR_NUM"
         env:
