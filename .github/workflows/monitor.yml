@@ -276,15 +276,12 @@ jobs:
             --repo "${{ github.repository }}" \
             --remove-assignee "app/copilot-swe-agent" 2>/dev/null || true
 
-          # Tag Claude for review
+          # Tag Claude and Codex for review — posted back-to-back so both
+          # agents trigger in parallel as independent workflow runs.
           gh pr comment "$PR_NUM" \
             --repo "${{ github.repository }}" \
             --body "$CLAUDE_BODY"
 
-          # Wait before tagging the next agent to avoid race conditions
-          sleep 60
-
-          # Tag Codex for review
           gh pr comment "$PR_NUM" \
             --repo "${{ github.repository }}" \
             --body "$CODEX_BODY"
