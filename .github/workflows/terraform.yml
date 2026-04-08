@@ -1,0 +1,210 @@
+name: Terraform
+
+on:
+  push:
+    branches: [main]
+    paths: ["infra/**"]
+  pull_request:
+    branches: [main]
+    paths: ["infra/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  TF_STATE_RG: rg-tfstate
+  TF_STATE_SA: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+  TF_STATE_CONTAINER: tfstate
+  TF_STATE_KEY: pagerduty-at-3am.tfstate
+
+jobs:
+  plan:
+    name: Terraform Plan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          creds: >-
+            {
+              "clientId": "${{ secrets.AZURE_CLIENT_ID }}",
+              "clientSecret": "${{ secrets.AZURE_CLIENT_SECRET }}",
+              "tenantId": "${{ secrets.AZURE_TENANT_ID }}",
+              "subscriptionId": "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
+            }
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Create remote state storage (if not exists)
+        run: |
+          echo "Ensuring Terraform state storage exists..."
+          az group create \
+            --name "$TF_STATE_RG" \
+            --location canadacentral \
+            --output none
+
+          if ! az storage account show \
+              --name "$TF_STATE_SA" \
+              --resource-group "$TF_STATE_RG" \
+              --output none 2>/dev/null; then
+            echo "Creating storage account $TF_STATE_SA..."
+            az storage account create \
+              --name "$TF_STATE_SA" \
+              --resource-group "$TF_STATE_RG" \
+              --location canadacentral \
+              --sku Standard_LRS \
+              --kind StorageV2 \
+              --min-tls-version TLS1_2 \
+              --https-only true \
+              --output none
+            az storage container create \
+              --name "$TF_STATE_CONTAINER" \
+              --account-name "$TF_STATE_SA" \
+              --auth-mode login \
+              --output none
+            echo "✅ State storage created"
+          else
+            echo "✅ State storage already exists"
+          fi
+
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -backend-config="resource_group_name=$TF_STATE_RG" \
+            -backend-config="storage_account_name=$TF_STATE_SA" \
+            -backend-config="container_name=$TF_STATE_CONTAINER" \
+            -backend-config="key=$TF_STATE_KEY"
+
+      - name: Import existing resources (first run only)
+        run: |
+          STATE_COUNT=$(terraform state list 2>/dev/null | wc -l | tr -d ' ')
+          if [ "$STATE_COUNT" = "0" ]; then
+            echo "Empty state detected — importing existing Azure resources..."
+            SUB_ID=$(az account show --query id -o tsv)
+            RG="rg-proddemo-prod"
+
+            terraform import azurerm_resource_group.main \
+              "/subscriptions/$SUB_ID/resourceGroups/$RG" || true
+
+            terraform import azurerm_service_plan.main \
+              "/subscriptions/$SUB_ID/resourceGroups/$RG/providers/Microsoft.Web/serverfarms/asp-proddemo-prod" || true
+
+            terraform import azurerm_linux_web_app.main \
+              "/subscriptions/$SUB_ID/resourceGroups/$RG/providers/Microsoft.Web/sites/app-proddemo-prod" || true
+
+            terraform import azurerm_monitor_action_group.oncall \
+              "/subscriptions/$SUB_ID/resourceGroups/$RG/providers/microsoft.insights/actionGroups/ag-oncall-prod" || true
+
+            terraform import azurerm_monitor_metric_alert.cpu_alert \
+              "/subscriptions/$SUB_ID/resourceGroups/$RG/providers/Microsoft.Insights/metricAlerts/alert-cpu-proddemo-prod" || true
+
+            echo "✅ Import complete"
+          else
+            echo "✅ State has $STATE_COUNT resource(s) — skipping import"
+          fi
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Plan
+        id: plan
+        run: |
+          set -o pipefail
+          terraform plan -no-color -out=tfplan 2>&1 | tee /tmp/plan.txt
+          echo "exitcode=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Post plan as PR comment
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let plan = fs.readFileSync('/tmp/plan.txt', 'utf8');
+            if (plan.length > 60000) plan = plan.substring(0, 60000) + '\n...(truncated)';
+            const body = [
+              '## 🏗 Terraform Plan',
+              '',
+              '<details><summary>Show Plan</summary>',
+              '',
+              '```hcl',
+              plan,
+              '```',
+              '',
+              '</details>'
+            ].join('\n');
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body
+            });
+
+      - name: Upload plan artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: infra/tfplan
+          retention-days: 1
+
+  apply:
+    name: Terraform Apply
+    runs-on: ubuntu-latest
+    needs: plan
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    defaults:
+      run:
+        working-directory: infra/
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          creds: >-
+            {
+              "clientId": "${{ secrets.AZURE_CLIENT_ID }}",
+              "clientSecret": "${{ secrets.AZURE_CLIENT_SECRET }}",
+              "tenantId": "${{ secrets.AZURE_TENANT_ID }}",
+              "subscriptionId": "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
+            }
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -backend-config="resource_group_name=$TF_STATE_RG" \
+            -backend-config="storage_account_name=$TF_STATE_SA" \
+            -backend-config="container_name=$TF_STATE_CONTAINER" \
+            -backend-config="key=$TF_STATE_KEY"
+
+      - name: Download plan artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan
+          path: infra/
+
+      - name: Terraform Apply
+        run: terraform apply -auto-approve tfplan
