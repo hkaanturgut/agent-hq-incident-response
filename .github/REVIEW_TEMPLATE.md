@@ -1,34 +1,35 @@
 # Agent PR Review Template
 
-All AI agents reviewing PRs in this repo must follow this output format exactly.
-Use your own agent name in the header (e.g. `## Claude Code Review` or `## Codex Code Review`).
+When posting your review comment, use this exact structure.
+Replace every `[placeholder]` with your findings. Do not add or remove sections.
 
 ---
 
 ## [Agent Name] Code Review
 
-### ✅ / ❌ Threshold Consistency
-State PASS or FAIL. Cite exact file and line number for both `app/alerts.py` and `infra/monitoring.tf`.
-CPU must be 80, memory must be 85. Values must be identical across both files.
+### [PASS/FAIL] Threshold Consistency
+`[file]:[line]` — [value found] | `[file]:[line]` — [value found]
+> [One sentence on whether they match and what the values are]
 
-### ✅ / ❌ Health Logic
-State PASS or FAIL. Cite file and line. Confirm `"degraded"` is returned when alert fires and `"healthy"` when not.
+### [PASS/FAIL] Health Logic
+`[file]:[line]` — [what the logic does]
+> [One sentence on whether the status derivation is correct]
 
-### ✅ / ❌ HTTP Status Codes
-State PASS or FAIL. Cite file and line. Confirm HTTP 503 on degraded, HTTP 200 on healthy.
+### [PASS/FAIL] HTTP Status Codes
+`[file]:[line]` — [what status codes are returned and when]
+> [One sentence on whether 503/200 mapping is correct]
 
-### ✅ / ❌ Test Coverage
-State PASS or FAIL. List each test by name and line number. Must cover:
-- Healthy path (HTTP 200)
-- Degraded path (HTTP 503)
-- `alert_firing=True` when CPU > 80 or memory > 85
+### [PASS/FAIL] Test Coverage
+- `[test name]` — [file]:[line] — [what it covers]
+- `[test name]` — [file]:[line] — [what it covers]
+> [One sentence on whether all required states and thresholds are tested]
 
-### ✅ / ❌ Secrets / Credentials
-State PASS or FAIL. Confirm no hardcoded credentials, secrets, or Azure subscription IDs anywhere in the diff.
+### [PASS/FAIL] Secrets / Credentials
+> [One sentence on what was checked and whether anything was found]
 
-### ✅ / ❌ Rollback Plan
-State PASS or FAIL. Confirm the PR description includes a rollback plan. Fail if the description is empty or missing this section.
+### [PASS/FAIL] Rollback Plan
+> [One sentence on whether the PR description contains a rollback plan]
 
 ---
 
-**Score: X/10** — One sentence explaining the score. Deduct points for each FAIL above.
+**Score: [X]/10** — [One sentence justification referencing which sections passed or failed]
