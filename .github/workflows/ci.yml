@@ -69,7 +69,9 @@ jobs:
             --resource-group rg-proddemo-prod \
             --name app-proddemo-prod \
             --src-path app.zip \
-            --type zip
+            --type zip \
+            --async true
+          echo "✅ Deployment submitted — Oryx build running on Azure (async)"
 
   terraform-validate:
     name: Terraform Validate
