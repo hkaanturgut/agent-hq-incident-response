@@ -29,9 +29,11 @@ jobs:
             echo "  From: $ORIGINAL"
             echo "  To:   $CURRENT"
             echo "Restoring original title..."
-            gh pr edit "$PR_NUM" \
-              --repo "${{ github.repository }}" \
-              --title "$ORIGINAL"
+            curl -s -X PATCH \
+              -H "Authorization: token ${{ secrets.GH_USER_PAT }}" \
+              -H "Accept: application/vnd.github.v3+json" \
+              "https://api.github.com/repos/${{ github.repository }}/pulls/$PR_NUM" \
+              -d "{\"title\": $(echo "$ORIGINAL" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().rstrip()))')}"
             echo "✅ Title restored to: $ORIGINAL"
           else
             echo "Title changed by $ACTOR — no action needed."
