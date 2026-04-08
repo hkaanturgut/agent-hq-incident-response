@@ -34,10 +34,13 @@ resource "azurerm_linux_web_app" "main" {
     application_stack {
       python_version = "3.12"
     }
+    app_command_line = "gunicorn -w 4 -k uvicorn.workers.UvicornWorker app.main:app"
   }
 
   app_settings = {
-    "AZURE_RESOURCE_GROUP"   = var.resource_group_name
-    "AZURE_APP_SERVICE_NAME" = "app-${var.workload}-${var.environment}"
+    "AZURE_RESOURCE_GROUP"            = var.resource_group_name
+    "AZURE_APP_SERVICE_NAME"          = "app-${var.workload}-${var.environment}"
+    "SCM_DO_BUILD_DURING_DEPLOYMENT"  = "false"
+    "PYTHONPATH"                      = "/home/site/wwwroot/.python_packages/lib/site-packages:/home/site/wwwroot"
   }
 }

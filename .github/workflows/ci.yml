@@ -59,12 +59,8 @@ jobs:
               "subscriptionId": "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
             }
 
-      - name: Configure App Service settings
+      - name: Configure startup command
         run: |
-          az webapp config appsettings set \
-            --resource-group rg-proddemo-prod \
-            --name app-proddemo-prod \
-            --settings SCM_DO_BUILD_DURING_DEPLOYMENT=false
           az webapp config set \
             --resource-group rg-proddemo-prod \
             --name app-proddemo-prod \
