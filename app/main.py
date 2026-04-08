@@ -19,10 +19,9 @@ def health(response: Response):
     status = get_health_status()
     alert = check_alert_thresholds(status["cpu"], status["memory"])
 
-    # BUG: logic is inverted — returns healthy when alert is firing
-    health_status = "healthy" if alert else "degraded"
+    health_status = "degraded" if alert else "healthy"
 
-    if not alert:
+    if alert:
         response.status_code = 503
 
     return {
