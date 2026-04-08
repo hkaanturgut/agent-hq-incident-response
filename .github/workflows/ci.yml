@@ -28,7 +28,7 @@ jobs:
           flake8 app/ tests/ --max-line-length=100 --ignore=E501
 
       - name: Run tests
-        run: pytest tests/ -v --tb=short
+        run: PYTHONPATH=. pytest tests/ -v --tb=short
 
   deploy:
     name: Deploy to Azure App Service
