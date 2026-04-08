@@ -1,0 +1,38 @@
+name: Restore PR Title
+
+on:
+  pull_request:
+    types: [edited]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  restore-title:
+    name: Restore title if changed by a reviewer agent
+    runs-on: ubuntu-latest
+    # Only act on PRs authored by the Copilot coding agent
+    if: github.event.pull_request.user.login == 'Copilot'
+    steps:
+      - name: Restore original title
+        env:
+          GH_TOKEN: ${{ secrets.GH_USER_PAT }}
+        run: |
+          ACTOR="${{ github.event.sender.login }}"
+          ORIGINAL="${{ github.event.changes.title.from }}"
+          CURRENT="${{ github.event.pull_request.title }}"
+          PR_NUM="${{ github.event.pull_request.number }}"
+
+          # Only intervene if a reviewer agent changed the title
+          if [[ "$ACTOR" == "Codex" || "$ACTOR" == "Claude" ]]; then
+            echo "⚠️  $ACTOR changed PR #$PR_NUM title:"
+            echo "  From: $ORIGINAL"
+            echo "  To:   $CURRENT"
+            echo "Restoring original title..."
+            gh pr edit "$PR_NUM" \
+              --repo "${{ github.repository }}" \
+              --title "$ORIGINAL"
+            echo "✅ Title restored to: $ORIGINAL"
+          else
+            echo "Title changed by $ACTOR — no action needed."
+          fi
