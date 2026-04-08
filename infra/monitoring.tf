@@ -1,6 +1,3 @@
-# BUG: threshold = 5 causes constant false-positive alerts in production
-# Correct value should be 80 (matching CPU_THRESHOLD in app/alerts.py)
-# BUG: this resource has drifted from what is deployed in Azure
 resource "azurerm_monitor_metric_alert" "cpu_alert" {
   name                = "alert-cpu-${var.workload}-${var.environment}"
   resource_group_name = azurerm_resource_group.main.name
@@ -15,7 +12,7 @@ resource "azurerm_monitor_metric_alert" "cpu_alert" {
     metric_name      = "CpuPercentage"
     aggregation      = "Average"
     operator         = "GreaterThan"
-    threshold        = 5 # BUG: should be 80 to match app/alerts.py CPU_THRESHOLD
+    threshold        = 80
   }
 
   action {
