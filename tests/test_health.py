@@ -29,8 +29,9 @@ def test_health_degraded_when_alert_firing():
     assert response.json()["alert_firing"] is True
 
 
-def test_health_returns_200():
+def test_health_response_structure():
     response = client.get("/health")
+    assert response.status_code in (200, 503)
     assert "status" in response.json()
     assert "cpu_percent" in response.json()
     assert "memory_percent" in response.json()
