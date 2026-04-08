@@ -39,6 +39,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies locally
+        run: |
+          pip install -r requirements.txt --target=".python_packages/lib/site-packages"
+
       - name: Login to Azure
         uses: azure/login@v2
         with:
@@ -50,8 +59,12 @@ jobs:
               "subscriptionId": "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
             }
 
-      - name: Set startup command
+      - name: Configure App Service settings
         run: |
+          az webapp config appsettings set \
+            --resource-group rg-proddemo-prod \
+            --name app-proddemo-prod \
+            --settings SCM_DO_BUILD_DURING_DEPLOYMENT=false
           az webapp config set \
             --resource-group rg-proddemo-prod \
             --name app-proddemo-prod \
@@ -69,9 +82,8 @@ jobs:
             --resource-group rg-proddemo-prod \
             --name app-proddemo-prod \
             --src-path app.zip \
-            --type zip \
-            --async true
-          echo "✅ Deployment submitted — Oryx build running on Azure (async)"
+            --type zip
+          echo "✅ Deployed — no Oryx build, packages pre-installed in runner"
 
   terraform-validate:
     name: Terraform Validate
