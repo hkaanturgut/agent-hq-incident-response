@@ -189,7 +189,7 @@ jobs:
       - name: Wait for agent PR and request reviews
         if: steps.create_issue.outputs.number != ''
         env:
-          GH_TOKEN: ${{ secrets.COPILOT_OAUTH }}
+          GH_TOKEN: ${{ secrets.GH_USER_PAT }}
           CLAUDE_BODY: |
             @claude[agent] Please review this PR as a senior engineer doing an urgent production code review.
 
