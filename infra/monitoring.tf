@@ -1,14 +1,14 @@
 resource "azurerm_monitor_metric_alert" "cpu_alert" {
   name                = "alert-cpu-${var.workload}-${var.environment}"
   resource_group_name = azurerm_resource_group.main.name
-  scopes              = [azurerm_linux_web_app.main.id]
+  scopes              = [azurerm_service_plan.main.id]
   description         = "Alert when CPU exceeds threshold"
   severity            = 2
   frequency           = "PT1M"
   window_size         = "PT5M"
 
   criteria {
-    metric_namespace = "Microsoft.Web/sites"
+    metric_namespace = "Microsoft.Web/serverfarms"
     metric_name      = "CpuPercentage"
     aggregation      = "Average"
     operator         = "GreaterThan"
