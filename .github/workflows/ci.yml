@@ -10,7 +10,6 @@ jobs:
   test:
     name: Lint and Test
     runs-on: ubuntu-latest
-    environment: copilot
 
     steps:
       - uses: actions/checkout@v4
