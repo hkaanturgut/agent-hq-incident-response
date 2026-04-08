@@ -265,6 +265,15 @@ jobs:
           # Mark ready for review
           gh pr ready "$PR_NUM" --repo "${{ github.repository }}" 2>/dev/null || true
 
+          # Remove Copilot as assignee before tagging review agents.
+          # When Copilot is still assigned, GitHub routes @claude[agent] through
+          # the existing Copilot session and injects "you are @copilot" into the
+          # system prompt, causing Claude to skip the review. Removing the assignee
+          # breaks that routing so Claude gets a fresh independent context.
+          gh pr edit "$PR_NUM" \
+            --repo "${{ github.repository }}" \
+            --remove-assignee "app/copilot-swe-agent" 2>/dev/null || true
+
           # Tag Claude for review
           gh pr comment "$PR_NUM" \
             --repo "${{ github.repository }}" \
