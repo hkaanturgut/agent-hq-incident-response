@@ -221,6 +221,8 @@ jobs:
 
             At the end of your comment, give the PR a score out of 10 with a one-line justification.
 
+            Read `.github/REVIEW_TEMPLATE.md` from this repository and use it as your output format. Use `## Codex Code Review` as your header.
+
             🚫 DO NOT make any code changes, push commits, modify files, edit the PR title, edit the PR description, change labels, or rename the branch. Your response must be a comment only.
         run: |
           ISSUE_NUM="${{ steps.create_issue.outputs.number }}"

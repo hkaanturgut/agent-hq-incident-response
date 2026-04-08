@@ -51,29 +51,5 @@ When you receive a `@claude[agent]` mention asking you to review a PR:
 
 ## Output Format
 
-Post your review as a PR comment in this structure:
-
-```
-## Claude Code Review
-
-### ✅ / ❌ Threshold Consistency
-...
-
-### ✅ / ❌ Health Logic
-...
-
-### ✅ / ❌ HTTP Status Codes
-...
-
-### ✅ / ❌ Test Coverage
-...
-
-### ✅ / ❌ Secrets / Credentials
-...
-
-### ✅ / ❌ Rollback Plan
-...
-
----
-**Score: X/10** — [one-line justification]
-```
+Read **`.github/REVIEW_TEMPLATE.md`** from this repository and follow it exactly.
+Use `## Claude Code Review` as your header.
