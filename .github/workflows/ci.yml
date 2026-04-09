@@ -1,4 +1,4 @@
-name: Test & Deploy
+name: App Build & Deploy
 
 on:
   push:
@@ -81,23 +81,3 @@ jobs:
             --src-path app.zip \
             --type zip
           echo "✅ Deployed — no Oryx build, packages pre-installed in runner"
-
-  terraform-validate:
-    name: Terraform Validate
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_wrapper: false
-
-      - name: Terraform Init
-        run: terraform init -backend=false
-        working-directory: infra/
-
-      - name: Terraform Validate
-        run: terraform validate
-        working-directory: infra/
