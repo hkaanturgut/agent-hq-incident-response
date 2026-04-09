@@ -1,4 +1,4 @@
-# 🚨 pagerduty-at-3am
+# 🚨 agent-hq-incident-response
 
 > It's 3am. Prod is down. The agents are already on it.
 
@@ -81,7 +81,7 @@ Azure Resources (all in rg-proddemo-prod, Canada Central):
 Terraform Remote State:
   - Storage account:  stpgdyprod3am (in rg-tfstate)
   - Container:        tfstate
-  - Key:              pagerduty-at-3am.tfstate
+  - Key:              agent-hq-incident-response.tfstate
 ```
 
 ---
@@ -106,14 +106,14 @@ Before you begin, you need:
 1. Fork this repo to your GitHub organization (not personal account — Copilot coding agent requires an org with Copilot license):
 
    ```
-   https://github.com/deop-internal/pagerduty-at-3am/fork
+   https://github.com/deop-internal/agent-hq-incident-response/fork
    ```
 
 2. Clone your fork:
 
    ```bash
-   git clone https://github.com/YOUR_ORG/pagerduty-at-3am.git
-   cd pagerduty-at-3am
+   git clone https://github.com/YOUR_ORG/agent-hq-incident-response.git
+   cd agent-hq-incident-response
    ```
 
 3. Update the hardcoded values in the following files to match your own Azure resources (if deploying fresh — skip if reusing existing names):
@@ -137,7 +137,7 @@ SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 
 # Create the Service Principal
 az ad sp create-for-rbac \
-  --name "sp-pagerduty-at-3am-cicd" \
+  --name "sp-agent-hq-incident-response-cicd" \
   --role "Contributor" \
   --scopes "/subscriptions/$SUBSCRIPTION_ID" \
   --sdk-auth
@@ -318,7 +318,7 @@ The Terraform workflow handles everything automatically: it creates the Azure re
 
 3. Monitor the run at:
    ```
-   https://github.com/YOUR_ORG/pagerduty-at-3am/actions/workflows/terraform.yml
+   https://github.com/YOUR_ORG/agent-hq-incident-response/actions/workflows/terraform.yml
    ```
 
 ### Option B — Manual local apply
@@ -337,7 +337,7 @@ terraform init \
   -backend-config="resource_group_name=rg-tfstate" \
   -backend-config="storage_account_name=stpgdyprod3am" \
   -backend-config="container_name=tfstate" \
-  -backend-config="key=pagerduty-at-3am.tfstate"
+  -backend-config="key=agent-hq-incident-response.tfstate"
 
 # Plan and apply
 terraform plan -out=tfplan

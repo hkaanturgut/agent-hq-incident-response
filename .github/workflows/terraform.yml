@@ -21,7 +21,7 @@ env:
   TF_STATE_RG: rg-tfstate
   TF_STATE_SA: stpgdyprod3am
   TF_STATE_CONTAINER: tfstate
-  TF_STATE_KEY: pagerduty-at-3am.tfstate
+  TF_STATE_KEY: agent-hq-incident-response.tfstate
 
 jobs:
   plan:

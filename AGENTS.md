@@ -1,4 +1,4 @@
-# AGENTS.md — pagerduty-at-3am
+# AGENTS.md — agent-hq-incident-response
 
 ## What This Repo Is
 A FastAPI production application deployed on Azure App Service with
