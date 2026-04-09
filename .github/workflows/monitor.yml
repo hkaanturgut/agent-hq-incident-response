@@ -46,14 +46,14 @@ jobs:
           echo "memory_percent=$MEM" >> "$GITHUB_OUTPUT"
           echo "raw_body=$BODY" >> "$GITHUB_OUTPUT"
 
-          # Anomaly: alert is firing but health says "healthy"
-          if [[ "$ALERT" == "true" && "$STATUS" == "healthy" ]]; then
+          # Anomaly: service is degraded (alert firing)
+          if [[ "$STATUS" == "degraded" && "$ALERT" == "true" ]]; then
             echo "anomaly=true" >> "$GITHUB_OUTPUT"
-            echo "reason=Health reports 'healthy' (HTTP $HTTP_CODE) while alert_firing=true, cpu=$CPU%, mem=$MEM%" >> "$GITHUB_OUTPUT"
-          # Anomaly: alert is firing but HTTP is 200 (should be 503)
-          elif [[ "$ALERT" == "true" && "$HTTP_CODE" == "200" ]]; then
+            echo "reason=Production service is degraded: cpu=$CPU%, mem=$MEM%, alert_firing=true" >> "$GITHUB_OUTPUT"
+          # Anomaly: endpoint unreachable or unexpected HTTP code
+          elif [[ "$HTTP_CODE" != "200" && "$HTTP_CODE" != "503" ]]; then
             echo "anomaly=true" >> "$GITHUB_OUTPUT"
-            echo "reason=HTTP 200 returned while alert_firing=true — expected 503" >> "$GITHUB_OUTPUT"
+            echo "reason=Unexpected HTTP response: $HTTP_CODE" >> "$GITHUB_OUTPUT"
           else
             echo "anomaly=false" >> "$GITHUB_OUTPUT"
           fi
@@ -117,7 +117,7 @@ jobs:
 
           ISSUE_URL=$(gh issue create \
             --repo "${{ github.repository }}" \
-            --title "🚨 P0: Health monitor anomaly — /health reports healthy while alerts are firing" \
+            --title "🚨 P0: Production service degraded — high CPU detected" \
             --label "bug,P0" \
             --body "$ISSUE_BODY")
 
