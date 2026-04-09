@@ -73,7 +73,7 @@ These rules are mandatory and must be preserved in all changes.
 The monitor workflow is intentionally opinionated and should remain stable:
 - Runs on schedule every 5 minutes and `workflow_dispatch`
 - Probes `/health`
-- Detects anomalies (for example, `alert_firing=true` while status is healthy or HTTP is 200)
+- Detects anomalies: `status=degraded` + `alert_firing=true` → anomaly confirmed
 - Opens a `P0` issue only when no open P0 exists
 - Assigns Copilot coding agent through GraphQL using OAuth token secret
 - Waits for agent-created PR and readiness
@@ -89,11 +89,15 @@ Important review orchestration constraints:
 - Use:
   - `fix/{issue-number}-{short-description}` for incident fixes
   - `feature/{issue-number}-{short-description}` for feature work
-- PR descriptions should include:
-  - Root cause
-  - Fix applied
-  - How to test
-  - Rollback plan
+
+**REQUIRED: Every PR must include a complete description.** Use the sections in `.github/PULL_REQUEST_TEMPLATE.md`:
+- **Summary** — what this PR does
+- **Root Cause** — what was broken and why (file, line, logic error)
+- **Fix Applied** — the exact change made
+- **How to Test** — steps to verify (include `curl` commands for `/health`)
+- **Rollback Plan** — how to revert if this breaks production
+
+Leaving the PR description empty or incomplete is a failure to follow incident response protocol.
 
 ## Platform Agent Constraints
 
